@@ -1,72 +1,14 @@
-import {
-  collection,
-  addDoc,
-  getDocs,
-  updateDoc,
-  doc,
-  query,
-  where,
-  serverTimestamp,
-  limit,
-} from "firebase/firestore";
-import { db } from "../firebase";
-
-// หา active session ของโต๊ะ ถ้าไม่มีให้สร้างใหม่
+const KEY = "game-cafe.sessions.v1";
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
+const write = (items) => { localStorage.setItem(KEY, JSON.stringify(items)); };
 export async function getOrCreateActiveSession(tableNumber) {
-  try {
-    const q = query(
-      collection(db, "tableSessions"),
-      where("tableNumber", "==", Number(tableNumber)),
-      where("active", "==", true),
-      limit(1)
-    );
-
-    const snapshot = await getDocs(q);
-
-    if (!snapshot.empty) {
-      return snapshot.docs[0].id;
-    }
-
-    const docRef = await addDoc(collection(db, "tableSessions"), {
-      tableNumber: Number(tableNumber),
-      active: true,
-      createdAt: serverTimestamp(),
-      closedAt: null,
-    });
-
-    return docRef.id;
-  } catch (error) {
-    console.error("getOrCreateActiveSession error:", error);
-    throw error;
-  }
+  const sessions = read();
+  let session = sessions.find((item) => Number(item.tableNumber) === Number(tableNumber) && item.active);
+  if (!session) { session = { id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}`, tableNumber: Number(tableNumber), active: true, createdAt: new Date().toISOString() }; write([...sessions, session]); }
+  return session.id;
 }
-
-// ปิด session ถ้าไม่มี order ค้างสถานะ "กำลังทำ" หรือ "เสร็จแล้ว" แล้ว
 export async function closeSessionIfNoActiveOrders(sessionId) {
-  if (!sessionId) return;
-
-  try {
-    const q = query(
-      collection(db, "orders"),
-      where("sessionId", "==", sessionId)
-    );
-
-    const snapshot = await getDocs(q);
-
-    const hasActiveOrder = snapshot.docs.some((docSnap) => {
-      const status = docSnap.data().status;
-      return status === "กำลังทำ" || status === "เสร็จแล้ว";
-    });
-
-    if (hasActiveOrder) {
-      return;
-    }
-
-    await updateDoc(doc(db, "tableSessions", sessionId), {
-      active: false,
-      closedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    console.error("closeSessionIfNoActiveOrders error:", error);
-  }
+  const { readOrders } = await import("./localStore");
+  if (readOrders().some((order) => order.sessionId === sessionId && ["กำลังทำ", "เสร็จแล้ว"].includes(order.status))) return;
+  write(read().map((session) => session.id === sessionId ? { ...session, active: false, closedAt: new Date().toISOString() } : session));
 }
