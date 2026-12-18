@@ -1,45 +1,5 @@
-import {
-  collection,
-  getDocs,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-} from "firebase/firestore";
-import { db } from "../firebase";
-
-export async function getMenu() {
-  const snapshot = await getDocs(collection(db, "menu"));
-
-  return snapshot.docs.map((doc) => {
-    const data = doc.data();
-
-    return {
-      id: doc.id,
-      ...data,
-      categoryId: data.categoryId ?? null,
-    };
-  });
-}
-
-export async function createMenu(data) {
-  const docRef = await addDoc(collection(db, "menu"), data);
-
-  return {
-    id: docRef.id,
-    ...data,
-  };
-}
-
-export async function updateMenu(id, data) {
-  await updateDoc(doc(db, "menu", id), data);
-
-  return {
-    id,
-    ...data,
-  };
-}
-
-export async function deleteMenu(id) {
-  await deleteDoc(doc(db, "menu", id));
-}
+import { addMenu, readMenu, saveMenu } from "./localStore";
+export async function getMenu() { return readMenu(); }
+export async function createMenu(data) { if (!data.name?.trim()) throw new Error("Le nom du menu est obligatoire."); return addMenu({ ...data, name: data.name.trim() }); }
+export async function updateMenu(id, data) { const items = readMenu(); const index = items.findIndex((item) => item.id === id); if (index < 0) throw new Error("Menu introuvable."); items[index] = { ...items[index], ...data }; saveMenu(items); return items[index]; }
+export async function deleteMenu(id) { saveMenu(readMenu().filter((item) => item.id !== id)); }
