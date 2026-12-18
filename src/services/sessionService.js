@@ -1,14 +1,15 @@
-const KEY = "game-cafe.sessions.v1";
-const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
-const write = (items) => { localStorage.setItem(KEY, JSON.stringify(items)); };
+import { readOrders, readSessions, saveSessions } from "./localStore";
 export async function getOrCreateActiveSession(tableNumber) {
-  const sessions = read();
-  let session = sessions.find((item) => Number(item.tableNumber) === Number(tableNumber) && item.active);
-  if (!session) { session = { id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}`, tableNumber: Number(tableNumber), active: true, createdAt: new Date().toISOString() }; write([...sessions, session]); }
-  return session.id;
+  const sessions = readSessions();
+  const active = sessions.find((session) => session.tableNumber === Number(tableNumber) && session.active);
+  if (active) return active.id;
+  const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  sessions.push({ id, tableNumber: Number(tableNumber), active: true, createdAt: new Date().toISOString(), closedAt: null });
+  saveSessions(sessions);
+  return id;
 }
 export async function closeSessionIfNoActiveOrders(sessionId) {
-  const { readOrders } = await import("./localStore");
-  if (readOrders().some((order) => order.sessionId === sessionId && ["กำลังทำ", "เสร็จแล้ว"].includes(order.status))) return;
-  write(read().map((session) => session.id === sessionId ? { ...session, active: false, closedAt: new Date().toISOString() } : session));
+  const hasActiveOrder = readOrders().some((order) => order.sessionId === sessionId && (order.status === "กำลังทำ" || order.status === "เสร็จแล้ว"));
+  if (hasActiveOrder) return;
+  saveSessions(readSessions().map((session) => session.id === sessionId ? { ...session, active: false, closedAt: new Date().toISOString() } : session));
 }
